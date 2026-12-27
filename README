@@ -1,0 +1,5 @@
+bin
+===
+
+a dump of scripts to do routine things. move all scripts to 
+~/.local/bin or link them.
