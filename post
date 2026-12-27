@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+
+# DESIGN
+#
+# - The script defaults to edit mode on "dump.md" when no options are provided.
+#
+# - File path defaults to "dump.md" unless switched to "keepsake.md" with the
+#   "-k" option.
+#
+# - Use numerical values for choosing file type (dump or keepsake). This allows
+#   space to add more file types in the future.
+#
+# - If multiple mode flags are used in a single invocation, we pick the last
+#   mode.
+#
+# - Refer to https://style.ysap.sh/ for Bash style guide.
+#
+# OPTIONS
+#
+# - "-a" adds a new entry with current datetime with spaces pre-filled.
+#
+# - "-e" opens the file as-is for editing.
+#
+# - "-u" undo changes made to the file.
+#
+# - "-p" commits and pushes the latest changes to the file.
+
+
+usage() {
+    echo "Usage: $0 [-a] [-e] [-u] [-k]"
+}
+
+add_entry() {
+    # to create a new entry: create a temp file, add the
+    # current datetime in md format, append original file
+    # content, allow user to edit, and copy the result into
+    # original file.
+    tpath=$(mktemp --suffix=.md)
+    trap 'rm -f "$tpath"' EXIT
+
+    {
+        printf '**%s**  \n\n' "$(date '+%Y-%m-%d %H:%M')"
+        cat "$fpath"
+    } > "$tpath"
+
+    "${VISUAL:-${EDITOR:-vi}}" "$tpath"
+
+    cp "$tpath" "$fpath"
+}
+
+edit_entry() {
+    # to edit an entry: create a temp file, add the
+    # original file content, allow user to edit, and
+    # copy the result into original file.
+    tpath=$(mktemp --suffix=.md)
+    trap 'rm -f "$tpath"' EXIT
+
+    cp "$fpath" "$tpath"
+
+    "${VISUAL:-${EDITOR:-vi}}" "$tpath"
+
+    cp "$tpath" "$fpath"
+}
+
+undo_entry() {
+    git -C "${fpath%/*}" restore "${fpath##*/}"
+}
+
+push_entry() {
+    local base="${fpath%/*}"
+    local file="${fpath##*/}"
+
+    if ! git -C "$base" diff --quiet -- "$file"; then
+        git -C "$base" add "$file" && \
+        git -C "$base" commit -S -m "add: entry on $(date '+%Y-%m-%d %H:%M:%S')" && \
+        git -C "$base" push
+    else
+        echo "No changes in $fpath, exiting..."
+    fi
+}
+
+dpath='/home/exvynai/code/own/blog/dump.md'
+kpath='/home/exvynai/code/own/blog/keepsake.md'
+
+ftype=0 # [0]=dump, [1]=keepsake
+mode='EDIT' # modes: ADD, EDIT, PUSH, UNDO
+
+while getopts ":aepuk:h" opt; do
+    case $opt in
+        a)
+            mode="ADD"
+            ;;
+        e)
+            mode="EDIT"
+            ;;
+        u)
+            mode="UNDO"
+            ;;
+        p)
+            mode="PUSH"
+            ;;
+        k)
+            ftype=1
+            ;;
+        h)
+            # TODO: -h can't be paired due to exit 0.
+            # if exit 0 is removed, mode should be set
+            # to none, i.e, add another mode or handle
+            # unsupported mode case in a different way.
+            usage
+            exit 0
+            ;;
+        \?)
+            echo "Error: Invalid option -$OPTARG" >&2
+            exit 1
+            ;;
+        :)
+            echo "Error: Option -$OPTARG requires an argument" >&2
+            exit 1
+            ;;
+    esac
+done
+
+if (( ftype==0 )); then
+    fpath="$dpath"
+elif (( ftype==1 )); then
+    fpath="$kpath"
+fi
+
+if [[ ! -f $fpath ]]; then
+    echo "File not found: $fpath" >&2
+    exit 1
+fi
+
+case $mode in
+    ADD)
+        add_entry
+        ;;
+    EDIT)
+        edit_entry
+        ;;
+    UNDO)
+        undo_entry
+        ;;
+    PUSH)
+        push_entry
+        ;;
+    *)
+        echo "Error: Invalid entry mode" >&2
+        exit 1
+        ;;
+esac
