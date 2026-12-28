@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+
+n=30
+page=1
+
+usage() {
+    echo "Usage: $0 [-p page]"
+}
+
+link() {
+    if [[ -n $3 ]]; then
+        printf '[%02d] \e]8;;%s\e\\%s\e]8;;\e\\\n' "$1" "$2" "$3"
+    else
+        printf '[%02d] \e[90m%s\e[0m\n' "$1" "$2"
+    fi
+}
+
+fetch() {
+    local ele=$1
+    local order=$2
+    echo $(curl -s "https://hacker-news.firebaseio.com/v0/item/$ele.json" \
+        | jq --argjson order "$order" '{title,url,order: $order}')
+}
+
+while getopts ":p:h" opt; do
+    case $opt in
+        p)
+            page="$OPTARG"
+            ;;
+        \?)
+            echo "Error: Invalid option -$OPTARG" >&2
+            exit 1
+            ;;
+        :)
+            echo "Error: Option -$OPTARG requires an argument" >&2
+            exit 1
+            ;;
+    esac
+done
+
+order="$(( ((n * page) - n) + 1 ))"
+while IFS=$'\t' read -r ord url title; do
+    link "$ord" "$url" "$title"
+done < <(
+    {
+        while IFS= read -r id; do
+            fetch "$id" "$order" &
+            ((order++))
+        done < <(
+            curl -s "https://hacker-news.firebaseio.com/v0/topstories.json" \
+                | jq --argjson s "$(( (n * page) - n ))" --argjson e "$(( n * page ))" '.[$s:$e][]'
+        )
+        wait
+    } | jq -rs 'sort_by(.order) | .[] | [.order, .url, .title] | @tsv'
+)
