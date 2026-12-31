@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+
+secs() {
+    # takes secs as integer input and returns time in
+    # years, months, days, hours, minutes, seconds. it
+    # takes remainder/modulo of bigger time, and the left
+    # over is sent forward for conversion at each step.
+    local sec=$1
+    local y rem mo d h m s
+
+    # secs to years
+    y="$(( sec / 31536000 ))"
+    rem=$(( sec % 31536000 ))
+
+    # secs to months
+    mo="$(( rem / 2629746 ))"
+    rem="$(( rem % 2629746 ))"
+
+    # secs to days
+    d="$(( rem / 86400 ))"
+    rem="$(( rem % 86400 ))"
+
+    # secs to hours
+    h="$(( rem / 3600 ))"
+    rem="$(( rem % 3600 ))"
+
+    # secs to mins
+    m="$(( rem / 60 ))"
+    rem="$(( rem % 60 ))"
+
+    # secs to secs
+    s="$(( rem % 60 ))"
+
+    if (( sec < 60 )); then
+        printf '%ds\n' "$s"
+    elif (( sec < 3600 )); then
+        printf '%dm %ds\n' "$m" "$s"
+    elif (( sec < 86400 )); then
+        printf '%dh %dm %ds\n' "$h" "$m" "$s"
+    elif (( sec < 2629746 )); then
+        printf '%dd %dh %dm\n' "$d" "$h" "$m"
+    elif (( sec < 31536000 )); then
+        printf '%dmo %dd %dh %dm\n' "$mo" "$d" "$h" "$m"
+    else
+        printf '%dy %dmo %dd %dh %dm\n' "$y" "$mo" "$d" "$h" "$m"
+    fi
+}
