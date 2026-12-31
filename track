@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+
+usage() {
+    cat >&2 <<EOF
+Usage: $0 [-r]
+
+    -r   reset the counter, opens in editor
+
+EOF
+}
+
+tasks() {
+    cat << EOF
+01;1798744387;No more たばこ
+02;1798655340;Completely しらふの
+03;1798721345;Daily Exercise
+04;1798721546;Daily Study for GATE
+EOF
+}
+
+secs() {
+    # takes secs as integer input and returns time in
+    # years, months, days, hours, minutes, seconds. it
+    # takes remainder/modulo of bigger time, and the left
+    # over is sent forward for conversion at each step.
+    local sec=$1
+    local y rem mo d h m s
+
+    # secs to years
+    y="$(( sec / 31536000 ))"
+    rem=$(( sec % 31536000 ))
+
+    # secs to months
+    mo="$(( rem / 2629746 ))"
+    rem="$(( rem % 2629746 ))"
+
+    # secs to days
+    d="$(( rem / 86400 ))"
+    rem="$(( rem % 86400 ))"
+
+    # secs to hours
+    h="$(( rem / 3600 ))"
+    rem="$(( rem % 3600 ))"
+
+    # secs to mins
+    m="$(( rem / 60 ))"
+    rem="$(( rem % 60 ))"
+
+    # secs to secs
+    s="$(( rem % 60 ))"
+
+    if (( sec < 60 )); then
+        printf '%ds\n' "$s"
+    elif (( sec < 3600 )); then
+        printf '%dm %ds\n' "$m" "$s"
+    elif (( sec < 86400 )); then
+        printf '%dh %dm %ds\n' "$h" "$m" "$s"
+    elif (( sec < 2629746 )); then
+        printf '%dd %dh %dm\n' "$d" "$h" "$m"
+    elif (( sec < 31536000 )); then
+        printf '%dmo %dd %dh %dm\n' "$mo" "$d" "$h" "$m"
+    else
+        printf '%dy %dmo %dd %dh %dm\n' "$y" "$mo" "$d" "$h" "$m"
+    fi
+}
+
+display() {
+    IFS=";" read -r id start_s task <<< "$1"
+
+    current_s="$(date +%s)"
+
+    ti=$(secs $((current_s - start_s)))
+
+    printf '\x1b[38;5;17m%b\x1b[38;5;53m|%b\x1b[38;5;140m|%b\e[0m\n' "$id" "$ti" "$task"
+}
+
+reset=
+while getopts ":rh" opt; do
+    case $opt in
+        r)
+            reset=1
+            ;;
+        h)
+            usage
+            exit 0
+            ;;
+        \?)
+            echo "Error: Invalid option -$OPTARG" >&2
+            exit 1
+            ;;
+        :)
+            echo "Error: Option -$OPTARG requires an argument" >&2
+            exit 1
+            ;;
+    esac
+done
+
+if [[ -n "$reset" ]]; then
+    echo "$(date +%s)" | xclip -selection clipboard
+    vim "$0"
+fi
+
+fmt="$(printf '\e[90m%b|%b|%b\e[0m\n' "ID" "TIME" "TASK")"
+
+while read line; do
+    fmt="$fmt\n$(display "$line")"
+done < <(tasks)
+
+echo -e $fmt | column -t -s '|'
+
+
